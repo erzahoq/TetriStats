@@ -21,7 +21,13 @@ const { autocomplete, getChoice } = require('../../helpers/achAutocomplete.js');
 
 const RANKS = ['d', 'd+', 'c-', 'c', 'c+', 'b-', 'b', 'b+', 'a-', 'a', 'a+', 's-', 's', 's+', 'ss', 'u', 'x', 'x+'].reverse();
 const qp2Floors = [3,5,7,9,10];
+const ZENITH_FLOOR_CUTOFFS = [50, 150, 300, 450, 650, 850, 1100, 1350, 1650];
 let seenRankTotals = {};
+
+function getZenithFloor(altitude) {
+    const floorIndex = ZENITH_FLOOR_CUTOFFS.findIndex(cutoff => altitude < cutoff);
+    return floorIndex === -1 ? 10 : floorIndex + 1;
+}
 
 async function updateRankTotals() {
     if (Object.keys(seenRankTotals).length > 0) return;
@@ -161,9 +167,11 @@ module.exports = {
             let lbText = `### __Achievements -> [${ach.name}](https://ch.tetr.io/achievements/${achId}) -> Leaderboard__\n\n`
             const lb = achData.data.leaderboard;
             const seenUsers = [];
-            for (let i = 0; i < Math.min(15, lb.length); i++) { //just in case lb has less than 15 entries
+            let displayedRank = 0;
+            for (let i = 0; i < lb.length && displayedRank < 15; i++) {
                 if (ach.pair && seenUsers.includes(lb[i].u.username)) continue;
-                lbText += getBarEmoji(i + 1, ach.art, null, i === 0);
+                displayedRank++;
+                lbText += getBarEmoji(displayedRank, ach.art, null, displayedRank === 1);
 
                 // not diamond tier; mainly for swamp water aches :P
                 if (lb[i].v < cutoffs.diamond) {
@@ -175,14 +183,18 @@ module.exports = {
                     }
                 }
 
-                lbText += `#${i+1} `
+                lbText += `#${displayedRank} `
                 if (ach.pair && lb[i].x?.ally) {
                     lbText += `${formatUsername(lb[i].u.username)} with ${formatUsername(lb[i].x.ally.username)}`
                     seenUsers.push(lb[i].x.ally.username);
                 } else {
                     lbText += `${formatUsername(lb[i].u.username)}`
                 }
-                lbText += ` - **${formatAchievementVal(ach, lb[i].v, lb[i].a)}**\n`
+                const isAltitudeAchievement = ach.object?.toLowerCase().includes("altitude");
+                const leaderboardValue = isAltitudeAchievement
+                    ? `${formatNumber(lb[i].v, 2)}m (Floor ${getZenithFloor(lb[i].v)})`
+                    : formatAchievementVal(ach, lb[i].v, lb[i].a);
+                lbText += ` - ${displayedRank === 1 ? `**${leaderboardValue}**` : leaderboardValue}\n`
             }
 
             pageDefinitions.push({
