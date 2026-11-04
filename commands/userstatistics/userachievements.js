@@ -398,8 +398,8 @@ async function buildAchievementDetailContainer(ach, username, league) {
     }
 
 
-    const dateAchieved = new Date(ach.t).toISOString();
-    if (!isNaN(dateAchieved)) {
+    const dateAchieved = new Date(ach.t);
+    if (ach.t === null && !Number.isNaN(dateAchieved.getTime())) {
         achText += `\nAchieved ${formatISOString(new Date(ach.t).toISOString(), true)}`
     }
 
