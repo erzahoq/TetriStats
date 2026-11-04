@@ -398,7 +398,10 @@ async function buildAchievementDetailContainer(ach, username, league) {
     }
 
 
-    achText += `\nAchieved ${formatISOString(new Date(ach.t).toISOString(), true)}`
+    const dateAchieved = new Date(ach.t).toISOString();
+    if (!isNaN(dateAchieved)) {
+        achText += `\nAchieved ${formatISOString(new Date(ach.t).toISOString(), true)}`
+    }
 
     //if its not issued:
     if (ach.rank !== 100 && closestRank) {
