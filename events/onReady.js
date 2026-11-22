@@ -27,7 +27,7 @@ module.exports = {
 
         
         //reminder to reload league averages every month
-        if (lastReload < Date.now() - 30 * 24 * 60 * 60 * 1000) {
+        if (lastReload < Date.now() - 14 * 24 * 60 * 60 * 1000) {
             const user = await client.users.fetch(ownerId);
             if (!user) {
                 console.warn('Could not fetch owner user to send reload reminder! Ensure config.json has an "ownerId" field');
