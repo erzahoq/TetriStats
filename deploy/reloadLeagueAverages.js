@@ -103,8 +103,29 @@ async function fetchAllLeagueUsers() {
     }
 
     while (true) {
-        const response = await fetchWithCooldown(`https://ch.tetr.io/api/users/by/league?after=${pageTR}&limit=100`, LEAGUE_USERS_REQUEST_COOLDOWN);
-        const data = await response.json();
+        let data;
+
+        // i guess it can fail sometimes if my wifi dies or something...
+        try {
+            const response = await fetchWithCooldown(`https://ch.tetr.io/api/users/by/league?after=${pageTR}&limit=100`, LEAGUE_USERS_REQUEST_COOLDOWN);
+
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}`);
+            }
+
+            data = await response.json();
+        } catch (error) {
+            totalErrors++;
+
+            if (totalErrors >= MAX_ERRORS) {
+                throw error;
+            }
+
+            const delay = 5000 * 2 ** (totalErrors - 1);
+            console.warn(`\n${error.message}; retrying in ${delay / 1000} seconds...`);
+            await sleep(delay);
+            continue;
+        }
         
         if (!data.success) {
             totalErrors++;
@@ -497,7 +518,7 @@ function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-async function fetchWithCooldown(url, cooldown) {
+async function fetchWithCooldown(url, cooldown = LEAGUE_USERS_REQUEST_COOLDOWN) {
     cooldown *= 1000; // convert to ms
 
     const timeSinceLastRequest = Date.now() - lastRequestTime;
@@ -510,18 +531,13 @@ async function fetchWithCooldown(url, cooldown) {
     }
 
     lastRequestTime = Date.now();
-    try {
-        const userAgent = config.userAgent || "TetriStats-League-Averager/0.1 by @erzahoq";
-        if (!config.userAgent) {
-            console.warn('config.json: `userAgent` is not set, using default. consider setting a custom User-Agent for forks.');
-        }
+    const userAgent = config.userAgent || "TetriStats-League-Averager/0.1 by @erzahoq";
+    if (!config.userAgent) {
+        console.warn('config.json: `userAgent` is not set, using default. consider setting a custom User-Agent for forks.');
+    }
 
-        const response = await fetch(url, { headers: { 'X-Session-ID': sessionId, 'User-Agent': userAgent } });
-        return response;
-    }
-    catch (error) {
-        return {success: false, error: { msg: `${error.message}` } };
-    }
+    const response = await fetch(url, { headers: { 'X-Session-ID': sessionId, 'User-Agent': userAgent } });
+    return response;
 }
 
 
