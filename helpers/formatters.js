@@ -44,14 +44,7 @@ function formatNumber(num, decimalPlaces = 0) {
 }
 
 function escapeUnderscores(input) {
-    const underscoreCount = (input.match(/_/g) || []).length;
-    
-    // Only escape if the count is a multiple of 2
-    if (underscoreCount % 2 === 0 && underscoreCount > 0) {
-        return input.replace(/_/g, '\\_');
-    }
-    
-    return input;
+    return input.replace(/_/g, '\\_');
 }
 
 function countryCodeToEmoji(countryCode) {
@@ -523,12 +516,17 @@ async function addStatComparisonField(
 }
 
 function formatUsername(name, asLink = true) {
-    const formatted = escapeUnderscores(name.toUpperCase());
+    const username = name.toUpperCase();
 
     if (asLink) {
-        return `[${formatted}](https://ch.tetr.io/u/${formatted})`;
+        const url = `https://ch.tetr.io/u/${encodeURIComponent(username)}`;
+        // Discord shows escapes literally in link labels. Adjacent links keep the
+        // same visible text, with at most one underscore per label to prevent emphasis.
+        return username.split(/(?<=_)/)
+            .map(part => `[${part}](${url})`)
+            .join('');
     }
-    return formatted;
+    return escapeUnderscores(username);
 }
 
 function getAvatarUrl(userData) {
