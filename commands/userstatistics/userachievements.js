@@ -9,7 +9,6 @@ const {
     StringSelectMenuBuilder,
     StringSelectMenuOptionBuilder,
     InteractionContextType,
-    ContextType,
     ApplicationIntegrationType,
     SeparatorBuilder,
 } = require("discord.js");
