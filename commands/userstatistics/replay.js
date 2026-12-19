@@ -31,11 +31,12 @@ module.exports = {
         .addAttachmentOption(option =>
             option.setName('file')
                 .setDescription('A replay file to analyze (.ttr format).')
-                .setRequired(false))
-        .addStringOption(option =>
-            option.setName('link')
-                .setDescription('A link to a replay.')
-                .setRequired(false)),
+                .setRequired(true)),
+    //.addStringOption(option =>
+    //option.setName('link')
+    //    .setDescription('A link to a replay.')
+    //    .setRequired(false)),
+        
 
     async execute(interaction) {
         // show "Bot is thinking..." to avoid interaction timeout
