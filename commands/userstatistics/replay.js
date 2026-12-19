@@ -18,6 +18,8 @@ const {
     buildPageSelectRow,
     addStatComparisonField,
 } = require("../../helpers/formatters");const { getEmoji } = require('../../helpers/emojis');
+const { getUser } = require('../../helpers/getuser');
+const { fetchCached } = require('../../helpers/fetch');
 
 
 module.exports = {
@@ -27,52 +29,149 @@ module.exports = {
         .setIntegrationTypes(ApplicationIntegrationType.UserInstall)
         .setDescription('Analyzes a TETR.IO replay file uploaded by the user.')
         .addAttachmentOption(option =>
-            option.setName('replay')
-                .setDescription('The replay file to analyze (.ttr format).')
-                .setRequired(true)),
+            option.setName('file')
+                .setDescription('A replay file to analyze (.ttr format).')
+                .setRequired(false))
+        .addStringOption(option =>
+            option.setName('link')
+                .setDescription('A link to a replay.')
+                .setRequired(false)),
 
     async execute(interaction) {
         // show "Bot is thinking..." to avoid interaction timeout
         await interaction.deferReply();
 
-        const replayAttachment = interaction.options.getAttachment('replay');
+        const replayAttachment = interaction.options.getAttachment('file');
+        const replayLink = interaction.options.getString('link');
 
-        // league is different because stuipd ???
+        if (!replayAttachment && !replayLink) {
+            return interaction.editReply({ content: 'Please provide a replay file or a link.' });
+        }
+
+        if (replayAttachment && replayLink) {
+            return interaction.editReply({ content: 'Please provide either a replay file or a link, not both.' });
+        }
+
+        let replay;
         let isLeague = false;
 
-        if (replayAttachment.name.endsWith('.ttrm')) {
-            isLeague = true;
-        } else if (!replayAttachment.name.endsWith('.ttr')) {
-            return interaction.editReply({ content: 'Please upload a valid .ttr or .ttrm replay file.' });
+        if (replayLink) {
+
+            const replayLinkRegex = /^https:\/\/tetr\.io\/#R:[A-Za-z0-9]+$/i;
+
+            if (!replayLinkRegex.test(replayLink)) {
+                return interaction.editReply({ content: 'Please provide a valid TETR.IO replay link.' });
+            }
+
+            const user = await getUser('me', interaction);
+
+            if (user === 'no such user') {
+                return interaction.editReply({
+                    content: 'Your Discord account is not linked to a TETR.IO account.'
+                });
+            }
+
+            if (user === 'server error') {
+                return interaction.editReply({
+                    content: 'I had an issue accessing the TETR.IO servers. Please try again later.'
+                });
+            }
+
+            const replayModes = ['zenith', 'zenithex', '40l', 'blitz', 'league'];
+            const replayRecords = {};
+
+            for (const mode of replayModes) {
+                const response = await fetchCached(
+                    `https://ch.tetr.io/api/users/${user._id}/records/${mode}/recent?limit=100`
+                );
+
+                if (!response.success) {
+                    return interaction.editReply({
+                        content: 'I had an issue loading connecting to the API! Please try again later.'
+                    });
+                }
+
+                replayRecords[mode] = response.data?.entries ?? [];
+            }
+
+            
+            const replayId = replayLink.match(/^https:\/\/tetr\.io\/#R:([A-Za-z0-9]+)$/i)?.[1];
+
+            const match = Object.entries(replayRecords)
+                .flatMap(([mode, records]) => records.map(record => ({ mode, record })))
+                .find(({ record }) => record.replayid === replayId);
+
+            if (!match) {
+                return interaction.editReply({
+                    content: 'I couldn\'t find this replay! It either expired or doesn\'t exist.'
+                });
+            }
+
+            replay = match.record;
+        } else if (replayAttachment) {
+            if (replayAttachment.name.toLowerCase().endsWith('.ttrm')) {
+                isLeague = true;
+            } else if (!replayAttachment.name.toLowerCase().endsWith('.ttr')) {
+                return interaction.editReply({ content: 'Please upload a valid .ttr or .ttrm replay file.' });
+            }
+
+            const response = await fetch(replayAttachment.url);
+            if (!response.ok) {
+                throw new Error(`Failed to fetch replay file: ${response.statusText}`);
+            }
+
+            const arrayBuffer = await response.arrayBuffer();
+            const replayDataBuffer = Buffer.from(arrayBuffer);
+
+            // Parse the file as JSON.
+            try {
+                replay = JSON.parse(replayDataBuffer.toString());
+            } catch {
+                return interaction.editReply({ content: 'The uploaded replay file is not valid JSON.' });
+            }
         }
-        
-        // Fetch the replay file
-        const response = await fetch(replayAttachment.url);
-        if (!response.ok) {
-            throw new Error(`Failed to fetch replay file: ${response.statusText}`);
+
+        if (replayLink) {
+            const stats = replay.results?.stats ?? {};
+            const aggregateStats = replay.results?.aggregatestats ?? {};
+            const formatStat = (value, decimals = 0) =>
+                Number.isFinite(value) ? formatNumber(value, decimals) : 'N/A';
+            let summaryLines = [];
+
+            if (replay.gamemode === 'league') {
+                const players = replay.results?.leaderboard ?? [];
+                summaryLines = players.map(player =>
+                    `**${player.username}**: ${formatStat(player.stats?.pps, 2)} PPS | ${formatStat(player.stats?.apm, 2)} APM | ${formatStat(player.stats?.vsscore, 2)} VS`
+                );
+                if (players.length === 2) {
+                    summaryLines.unshift(`**Score:** ${players[0].wins}-${players[1].wins}`);
+                }
+            } else if (replay.gamemode === '40l') {
+                summaryLines = [
+                    `**Time:** ${Number.isFinite(stats.finaltime) ? formatPreciseTime(stats.finaltime) : 'N/A'}`,
+                    `**PPS:** ${formatStat(aggregateStats.pps, 2)}`,
+                    `**Finesse faults:** ${formatStat(stats.finesse?.faults)}`,
+                ];
+            } else if (replay.gamemode === 'blitz') {
+                summaryLines = [
+                    `**Score:** ${formatStat(stats.score)}`,
+                    `**PPS:** ${formatStat(aggregateStats.pps, 2)}`,
+                    `**Finesse faults:** ${formatStat(stats.finesse?.faults)}`,
+                ];
+            } else if (replay.gamemode === 'zenith' || replay.gamemode === 'zenithex') {
+                summaryLines = [
+                    `**Altitude:** ${formatStat(stats.zenith?.altitude, 1)}m`,
+                    `**PPS:** ${formatStat(aggregateStats.pps, 2)}`,
+                    `**APM:** ${formatStat(aggregateStats.apm, 2)}`,
+                    `**VS Score:** ${formatStat(aggregateStats.vsscore, 2)}`,
+                ];
+            }
+
+            const title = `[Replay ${replay.replayid} (${replay.gamemode})](https://tetr.io/#R:${replay.replayid})`;
+            return interaction.editReply({
+                content: `### ${title} -> Record Summary\n${summaryLines.join('\n')}\n\nSubmitted ${formatISOString(replay.ts)}`,
+            });
         }
-
-        const arrayBuffer = await response.arrayBuffer();
-        const replayDataBuffer = Buffer.from(arrayBuffer);
-
-        // optional: save replay file locally before analysing
-        /*
-        try {
-            const tmpDir = path.join(__dirname, '..', '..', 'tmp', 'replays');
-            await fs.promises.mkdir(tmpDir, { recursive: true });
-            const baseName = `${replayAttachment.id ?? Date.now()}`;
-            const rawFile = path.join(tmpDir, `${baseName}${isLeague ? '.ttrm' : '.ttr'}`);
-            await fs.promises.writeFile(rawFile, replayDataBuffer);
-            // also save a human-readable JSON copy if the file is JSON
-            const jsonFile = path.join(tmpDir, `${baseName}.json`);
-            await fs.promises.writeFile(jsonFile, replayDataBuffer.toString());
-            console.log('Saved replay files:', rawFile, jsonFile);
-        } catch (err) {
-            console.warn('Could not save replay locally:', err.message);
-        }*/
-
-        // Parse the file as JSON
-        const replay = JSON.parse(replayDataBuffer.toString());
 
         const hasCommonStructure = replay && Array.isArray(replay.users) && replay.replay; //this is stupid
         const hasValidMode = isLeague || replay?.gamemode;

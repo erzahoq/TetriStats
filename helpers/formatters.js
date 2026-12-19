@@ -196,6 +196,7 @@ function getModCombos(mods) {
         { name: "The Emperor", mods: ['expert'], flavour: "A display of power for those willing to bear its burden." },
         { name: "Rolling the Snowman", mods: ['snowman'], flavour: "\"No matter how many times you've rolled, we all melt in the end.\" - Snowcrates" },
         { name: "Mutation", mods: ['pento'], flavour: "Only a fool would commit heresy this blatantly."},
+        { name: "Workshop", mods: ['elf'], flavour: "\"Ethical? Of course it's ethical to be working our elves this hard... they have magical powers!\" —Workshop Supervisor"},
 
 
         //mod combos
