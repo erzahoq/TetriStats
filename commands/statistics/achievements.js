@@ -168,6 +168,8 @@ module.exports = {
             const lb = achData.data.leaderboard;
             const seenUsers = [];
             let displayedRank = 0;
+
+            let sameValueStoredPos = 1;
             for (let i = 0; i < lb.length && displayedRank < 15; i++) {
                 if (ach.pair && seenUsers.includes(lb[i].u.username)) continue;
                 displayedRank++;
@@ -183,7 +185,16 @@ module.exports = {
                     }
                 }
 
-                lbText += `#${displayedRank} `
+                if (!(i === 0) && lb[i].v === lb[i - 1]?.v) {
+                    lbText += `#${sameValueStoredPos} `
+                } else {
+                    lbText += `#${displayedRank} `
+                    sameValueStoredPos = displayedRank;
+                }
+
+                
+
+                
                 if (ach.pair && lb[i].x?.ally) {
                     lbText += `${formatUsername(lb[i].u.username)} with ${formatUsername(lb[i].x.ally.username)}`
                     seenUsers.push(lb[i].x.ally.username);
